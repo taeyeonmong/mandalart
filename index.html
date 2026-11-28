@@ -88,10 +88,16 @@ button.cell:hover{transform:translateY(-2px) !important}
         <h1 class="title" id="title"></h1>
         <div class="bar">
           <div class="pill"><b id="count">0/64</b></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="tab" id="imgBtn" style="background:#FFFFFF;color:#33333A">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            이미지 저장
+          </button>
           <button type="button" class="tab" id="editBtn">
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             수정하기
           </button>
+          </div>
         </div>
       </div>
       <div style="height:24px"></div>
@@ -410,6 +416,125 @@ button.cell:hover{transform:translateY(-2px) !important}
   });
   $('editBtn').addEventListener('click', function () { ui.mode = 'edit'; render(); window.scrollTo(0, 0); });
   $('saveBtn').addEventListener('click', function () { ui.mode = 'view'; save(); render(); window.scrollTo(0, 0); });
+
+
+  // ---------- image export ----------
+  function rr(ctx, x, y, w, h, r) {
+    var t = r[0], rt = r[1], b = r[2], l = r[3];
+    ctx.beginPath();
+    ctx.moveTo(x + t, y); ctx.lineTo(x + w - rt, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rt);
+    ctx.lineTo(x + w, y + h - b); ctx.quadraticCurveTo(x + w, y + h, x + w - b, y + h);
+    ctx.lineTo(x + l, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - l);
+    ctx.lineTo(x, y + t); ctx.quadraticCurveTo(x, y, x + t, y); ctx.closePath();
+  }
+  function wrapLines(ctx, text, maxW) {
+    var words = String(text).split(' '), lines = [], cur = '';
+    words.forEach(function (w) {
+      var tryLine = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(tryLine).width <= maxW) { cur = tryLine; return; }
+      if (cur) lines.push(cur);
+      cur = '';
+      Array.from(w).forEach(function (ch) {
+        if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch;
+      });
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function drawArt(ctx, art, cx, cy, size) {
+    ctx.save(); ctx.translate(cx - size / 2, cy - size / 2); ctx.scale(size / 64, size / 64);
+    art.forEach(function (a) { ctx.fillStyle = a.f; ctx.fill(new Path2D(a.d)); });
+    ctx.restore();
+  }
+  function drawImage() {
+    var s = season(), th = TH[s];
+    var W = 2160, H = 2460, pad = 120, top = 330;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = th.sky; ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < 26; i++) {
+      var x = (i * 383.7) % W, y = (i * 571.3) % H, sz = 40 + (i % 4) * 18;
+      ctx.save(); ctx.globalAlpha = s === 1 ? 0.9 : 0.6; ctx.translate(x, y); ctx.rotate(i * 0.7); ctx.scale(sz / 24, sz / 24); ctx.translate(-12, -12);
+      ctx.fillStyle = th.cols[i % th.cols.length] === 'rgba(255,255,255,0.95)' ? '#FFFFFF' : th.cols[i % th.cols.length];
+      ctx.fill(new Path2D(th.pd)); ctx.restore();
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 118px "KERIS KEDU B", sans-serif';
+    var parts = [['2027 ', 0], ['탱동', 1], ['탱동 ', 2], ['만다', 3], ['라트', 1]];
+    var tw = parts.reduce(function (a, p) { return a + ctx.measureText(p[0]).width; }, 0);
+    var tx = W / 2 - tw / 2; ctx.textAlign = 'left';
+    parts.forEach(function (p) { ctx.fillStyle = th.t[p[1]]; ctx.fillText(p[0], tx, 190); tx += ctx.measureText(p[0]).width; });
+    var bx = pad, by = top, bs = W - pad * 2;
+    ctx.save(); ctx.shadowColor = 'rgba(60,40,20,0.14)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 20;
+    ctx.fillStyle = '#FBF8F2'; rr(ctx, bx, by, bs, bs, [60, 60, 60, 60]); ctx.fill(); ctx.restore();
+    var inner = 44, bg = 30, cg = 12;
+    var block = (bs - inner * 2 - bg * 2) / 3, cell = (block - cg * 2) / 3;
+    var done = 0;
+    function drawCell(x, y, fill, color, text, art, isCore, rot, rIdx) {
+      ctx.save(); ctx.translate(x + cell / 2, y + cell / 2); ctx.rotate((rot || 0) * Math.PI / 180);
+      var rad = isCore ? [cell / 2, cell / 2, cell / 2, cell / 2] : [[20, 28, 16, 24], [28, 18, 26, 20], [16, 26, 22, 18], [26, 20, 18, 28]][rIdx % 4];
+      ctx.fillStyle = fill; rr(ctx, -cell / 2, -cell / 2, cell, cell, rad); ctx.fill();
+      ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '400 ' + (art ? 28 : 30) + 'px "KERIS KEDU", sans-serif';
+      var lines = wrapLines(ctx, text, cell - 30).slice(0, 3), lh = art ? 34 : 38;
+      var artSize = art ? 78 : 0, total = artSize + (art ? 10 : 0) + lines.length * lh;
+      var yy = -total / 2;
+      if (art) { drawArt(ctx, art, 0, yy + artSize / 2, artSize); yy += artSize + 10; }
+      lines.forEach(function (ln, k) { ctx.fillText(ln, 0, yy + lh / 2 + k * lh); });
+      ctx.restore();
+    }
+    for (var b = 0; b < 9; b++) {
+      var bxx = bx + inner + (b % 3) * (block + bg), byy = by + inner + Math.floor(b / 3) * (block + bg);
+      for (var c = 0; c < 9; c++) {
+        var x2 = bxx + (c % 3) * (cell + cg), y2 = byy + Math.floor(c / 3) * (cell + cg);
+        if (b === 4 && c === 4) { drawCell(x2, y2, th.core, fgOn(th.core), data.core, HOUSE, true, 0, 0); continue; }
+        if (b === 4 || c === 4) {
+          var hg = b === 4 ? POS.indexOf(c) : POS.indexOf(b);
+          drawCell(x2, y2, th.tiles[hg], fgOn(th.tiles[hg]), data.goals[hg].name, ART[hg], false, 0, c + hg); continue;
+        }
+        var gi = POS.indexOf(b), t = data.goals[gi].tasks[POS.indexOf(c)];
+        if (t.done) done++;
+        var full = th.tiles[gi];
+        drawCell(x2, y2, t.done ? full : mix(full, '#FBF8F2', 0.7), t.done ? fgOn(full) : '#3A3530', t.text, null, false, ((c + gi) % 3 - 1) * 0.8, c + gi);
+      }
+    }
+    ctx.textAlign = 'center'; ctx.fillStyle = th.accent; ctx.font = '700 46px "KERIS KEDU B", sans-serif';
+    ctx.fillText(done + ' / 64', W / 2, by + bs + 80);
+    ctx.font = '400 30px "KERIS KEDU", sans-serif'; ctx.fillStyle = th.ink; ctx.globalAlpha = 0.7;
+    ctx.fillText('탱굴이 & 동글이 · ' + stamp().slice(0, 10), W / 2, by + bs + 138);
+    return cv;
+  }
+  function exportImage() {
+    status('이미지 만드는 중…');
+    var fontsReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 118px "KERIS KEDU B"'), document.fonts.load('400 30px "KERIS KEDU"')]) : Promise.resolve();
+    fontsReady.catch(function () {}).then(function () {
+      var cv = drawImage();
+      cv.toBlob(function (blob) {
+        if (!blob) { status('이미지를 만들지 못했어요.'); return; }
+        var name = '탱동탱동-만다라트-' + stamp().slice(0, 10).replace(/\./g, '') + '.png';
+        var file = null;
+        try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+        var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (coarse && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: '2027 탱동탱동 만다라트' }).then(function () { status(''); }).catch(function (e) {
+            if (e && e.name === 'AbortError') { status(''); return; }
+            download(blob, name);
+          });
+          return;
+        }
+        download(blob, name);
+      }, 'image/png');
+    });
+  }
+  function download(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    status('이미지를 저장했어요.');
+    setTimeout(function () { if ($('status').textContent === '이미지를 저장했어요.') status(''); }, 3000);
+  }
+  $('imgBtn').addEventListener('click', exportImage);
 
   render();
 
