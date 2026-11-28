@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2027 탱동탱동 만다라트</title>
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#F6EFE3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="탱동탱동">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 @font-face{font-family:"KERIS KEDU";src:url("fonts/keris-r.woff2") format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"KERIS KEDU B";src:url("fonts/keris-b.woff2") format("woff2");font-weight:700;font-display:swap}
@@ -571,7 +579,14 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getFirestore, doc, onSnapshot, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 const m = location.hash.match(/k=([A-Za-z0-9_-]{24,64})/);
-const key = m ? m[1] : null;
+let key = m ? m[1] : null;
+try {
+  if (key) localStorage.setItem('tangdong-key', key);
+  else {
+    const saved = localStorage.getItem('tangdong-key');
+    if (saved && /^[A-Za-z0-9_-]{24,64}$/.test(saved)) { key = saved; history.replaceState(null, '', '#k=' + key); }
+  }
+} catch (e) {}
 if (!firebaseConfig || !firebaseConfig.apiKey) window.__storeMissing('config');
 else if (!key) window.__storeMissing('key');
 else {
